@@ -1364,6 +1364,15 @@ input[type="text"]:focus {
   background: #d1fae5;
 }
 
+.btn-act-delete {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.btn-act-delete:hover {
+  background: #b91c1c;
+}
+
 /* ====================================================
    Equipos Creados / Slots Locales UI
    ==================================================== */

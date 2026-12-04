@@ -1563,6 +1563,39 @@ async function checkAccess() {
     const timeoutOverlay = document.getElementById('lock-timeout-overlay');
 
     if (data.allowed === false) {
+      if (data.type === 'deleted') {
+        if (banOverlay) banOverlay.style.display = 'none';
+        if (timeoutOverlay) timeoutOverlay.style.display = 'none';
+        if (timeoutCountdownTimer) {
+          clearInterval(timeoutCountdownTimer);
+          timeoutCountdownTimer = null;
+        }
+
+        safeStorage.removeItem('vgc_auth_token');
+        safeStorage.removeItem('vgc_auth_user');
+        authToken = null;
+        currentUser = null;
+
+        const userHeaderProfile = document.getElementById('user-header-profile');
+        const masterPanelBtn = document.getElementById('master-panel-btn');
+        const masterModal = document.getElementById('master-panel-modal');
+        const authModal = document.getElementById('auth-modal');
+        const tabRegister = document.getElementById('auth-tab-register');
+        const authError = document.getElementById('auth-error-msg');
+        const authPassword = document.getElementById('auth-password');
+
+        if (userHeaderProfile) userHeaderProfile.style.display = 'none';
+        if (masterPanelBtn) masterPanelBtn.style.display = 'none';
+        if (masterModal) masterModal.style.display = 'none';
+        if (tabRegister) tabRegister.click();
+        if (authPassword) authPassword.value = '';
+        if (authError) {
+          authError.innerText = data.message || 'Tu cuenta fue eliminada por el administrador. Debés volver a crear tu cuenta.';
+          authError.style.display = 'block';
+        }
+        if (authModal) authModal.style.display = 'flex';
+        return false;
+      }
       if (data.type === 'ban') {
         if (timeoutOverlay) timeoutOverlay.style.display = 'none';
         if (banOverlay) banOverlay.style.display = 'flex';
@@ -1831,21 +1864,23 @@ function setupMasterPanel() {
         if (u.isMaster) {
           actionButtons = '<span style="color: #94a3b8; font-size: 12px; font-style: italic;">Inmune a sanciones</span>';
         } else {
+          const safeUsername = escapeHtml(u.username);
           actionButtons = `
             <div class="master-action-btn-group">
-              <button class="master-btn-action btn-act-timeout" data-username="${u.username}" data-action="timeout" data-mins="15" title="Timeout 15m">15m</button>
-              <button class="master-btn-action btn-act-timeout" data-username="${u.username}" data-action="timeout" data-mins="60" title="Timeout 1h">1h</button>
-              <button class="master-btn-action btn-act-timeout" data-username="${u.username}" data-action="timeout" data-mins="1440" title="Timeout 24h">24h</button>
-              <button class="master-btn-action btn-act-ban" data-username="${u.username}" data-action="ban" title="Banear usuario e IP"><i class="fa-solid fa-ban"></i> Ban</button>
-              <button class="master-btn-action btn-act-unban" data-username="${u.username}" data-action="unban" title="Levantar sanciones"><i class="fa-solid fa-rotate-left"></i> Desbanear</button>
+              <button class="master-btn-action btn-act-timeout" data-username="${safeUsername}" data-action="timeout" data-mins="15" title="Timeout 15m">15m</button>
+              <button class="master-btn-action btn-act-timeout" data-username="${safeUsername}" data-action="timeout" data-mins="60" title="Timeout 1h">1h</button>
+              <button class="master-btn-action btn-act-timeout" data-username="${safeUsername}" data-action="timeout" data-mins="1440" title="Timeout 24h">24h</button>
+              <button class="master-btn-action btn-act-ban" data-username="${safeUsername}" data-action="ban" title="Banear usuario e IP"><i class="fa-solid fa-ban"></i> Ban</button>
+              <button class="master-btn-action btn-act-unban" data-username="${safeUsername}" data-action="unban" title="Levantar sanciones"><i class="fa-solid fa-rotate-left"></i> Desbanear</button>
+              <button class="master-btn-action btn-act-delete" data-username="${safeUsername}" data-action="delete" title="Eliminar cuenta (deberá volver a registrarse)"><i class="fa-solid fa-trash-can"></i> Eliminar</button>
             </div>
           `;
         }
 
         tr.innerHTML = `
-          <td><strong>${u.username}</strong></td>
+          <td><strong>${escapeHtml(u.username)}</strong></td>
           <td>${roleBadge}</td>
-          <td><code style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px;">${u.lastIp || '127.0.0.1'}</code></td>
+          <td><code style="background: #f1f5f9; padding: 2px 6px; border-radius: 4px;">${escapeHtml(u.lastIp || '127.0.0.1')}</code></td>
           <td style="color: #64748b;">${lastSeenDate}</td>
           <td>${statusBadge}</td>
           <td style="text-align: right;">${actionButtons}</td>
@@ -1860,6 +1895,14 @@ function setupMasterPanel() {
           const username = btn.dataset.username;
           const action = btn.dataset.action;
           const mins = btn.dataset.mins;
+
+          if (action === 'delete') {
+            const confirmed = confirm(
+              `¿Estás seguro de que deseas eliminar la cuenta de "${username}"?\n` +
+              `Su usuario será borrado y tendrá que volver a crear su cuenta para ingresar.`
+            );
+            if (!confirmed) return;
+          }
 
           btn.disabled = true;
           try {
