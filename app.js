@@ -1979,36 +1979,21 @@ async function main() {
     printSheet();
   });
 
-  function checkLockdown() {
+  function getLockdownContext(now = new Date()) {
     // Forzar siempre la zona horaria de Argentina, ignorando la configuración del celular
-    const argDateString = new Date().toLocaleString("en-US", {timeZone: "America/Argentina/Buenos_Aires"});
+    const argDateString = now.toLocaleString("en-US", { timeZone: "America/Argentina/Buenos_Aires" });
     const argTime = new Date(argDateString);
-    
-    const day = argTime.getDay();
-    const time = argTime.getHours() + (argTime.getMinutes() / 60);
-    const isTodayNov21 = argTime.getFullYear() === 2026 && argTime.getMonth() === 10 && argTime.getDate() === 21;
 
-    // Jueves (4): 14:30 a 18:00
-    if (day === 4 && time >= 14.5 && time < 18.0) return true;
-    // Viernes (5): 18:00 a 21:00
-    if (day === 5 && time >= 18.0 && time < 21.0) return true;
-    // Sábado (6): 11:00 a 15:00 (Solo por hoy 21/11/2026 se da gracia hasta las 11:40)
-    const satStart = isTodayNov21 ? (11 + 40/60) : 11.0;
-    if (day === 6 && time >= satStart && time < 15.0) return true;
-
-    return false;
-  }
-
-  function updateCountdown() {
-    const countdownEl = document.getElementById('lockdown-countdown');
-    if (!countdownEl) return;
-    
-    const argDateString = new Date().toLocaleString("en-US", {timeZone: "America/Argentina/Buenos_Aires"});
-    const argTime = new Date(argDateString);
+    const year = argTime.getFullYear();
+    const month = argTime.getMonth();
+    const date = argTime.getDate();
     const day = argTime.getDay();
     const time = argTime.getHours() + (argTime.getMinutes() / 60) + (argTime.getSeconds() / 3600);
-    const isTodayNov21 = argTime.getFullYear() === 2026 && argTime.getMonth() === 10 && argTime.getDate() === 21;
-    const satStart = isTodayNov21 ? (11 + 40/60) : 11.0;
+
+    // Excepción única: sábado 12/12/2026 cierra a las 02:00 AM en lugar de las 11:00 AM
+    const isFriDec11 = (year === 2026 && month === 11 && date === 11);
+    const isSatDec12 = (year === 2026 && month === 11 && date === 12);
+    const satStart = isSatDec12 ? 2.0 : 11.0;
 
     const rules = [
       { day: 4, start: 14.5, end: 18.0 },
@@ -2016,38 +2001,55 @@ async function main() {
       { day: 6, start: satStart, end: 15.0 }
     ];
 
-    let currentRule = null;
-    let upcomingRule = null;
+    return { day, time, isFriDec11, rules };
+  }
 
-    for (let rule of rules) {
+  function formatHoursLeft(hoursLeft) {
+    const totalSecs = Math.max(0, Math.round(hoursLeft * 3600));
+    const h = Math.floor(totalSecs / 3600);
+    const m = Math.floor((totalSecs % 3600) / 60);
+    const s = totalSecs % 60;
+    return `${h}h ${m}m ${s}s`;
+  }
+
+  function checkLockdown() {
+    const { day, time, rules } = getLockdownContext();
+    return rules.some(rule => day === rule.day && time >= rule.start && time < rule.end);
+  }
+
+  function updateCountdown() {
+    const countdownEl = document.getElementById('lockdown-countdown');
+    if (!countdownEl) return;
+
+    const { day, time, isFriDec11, rules } = getLockdownContext();
+
+    let currentRule = null;
+    let upcomingHoursLeft = null;
+
+    for (const rule of rules) {
       if (day === rule.day && time >= rule.start && time < rule.end) {
         currentRule = rule;
         break;
       }
       if (day === rule.day && time < rule.start) {
-        upcomingRule = rule;
+        upcomingHoursLeft = rule.start - time;
         break;
       }
     }
 
+    // Viernes 11/12/2026 desde las 21:00 hasta medianoche: contar hacia las 02:00 AM del sábado 12/12/2026
+    if (!currentRule && upcomingHoursLeft === null && isFriDec11 && time >= 21.0) {
+      upcomingHoursLeft = (24.0 - time) + 2.0;
+    }
+
     if (currentRule) {
-      const hoursLeft = currentRule.end - time;
-      const h = Math.floor(hoursLeft);
-      const m = Math.floor((hoursLeft - h) * 60);
-      const s = Math.floor(((hoursLeft - h) * 60 - m) * 60);
-      
       countdownEl.style.display = 'block';
       countdownEl.style.color = '#dc2626'; // Red
-      countdownEl.innerHTML = `<i class="fa-solid fa-clock"></i> El envío está CERRADO. Faltan ${h}h ${m}m ${s}s para que se active.`;
-    } else if (upcomingRule) {
-      const hoursLeft = upcomingRule.start - time;
-      const h = Math.floor(hoursLeft);
-      const m = Math.floor((hoursLeft - h) * 60);
-      const s = Math.floor(((hoursLeft - h) * 60 - m) * 60);
-      
+      countdownEl.innerHTML = `<i class="fa-solid fa-clock"></i> El envío está CERRADO. Faltan ${formatHoursLeft(currentRule.end - time)} para que se active.`;
+    } else if (upcomingHoursLeft !== null) {
       countdownEl.style.display = 'block';
       countdownEl.style.color = '#ea580c'; // Orange
-      countdownEl.innerHTML = `<i class="fa-solid fa-clock"></i> Faltan ${h}h ${m}m ${s}s para el cierre de envíos.`;
+      countdownEl.innerHTML = `<i class="fa-solid fa-clock"></i> Faltan ${formatHoursLeft(upcomingHoursLeft)} para el cierre de envíos.`;
     } else {
       countdownEl.style.display = 'none';
     }
