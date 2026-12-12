@@ -1990,10 +1990,10 @@ async function main() {
     const day = argTime.getDay();
     const time = argTime.getHours() + (argTime.getMinutes() / 60) + (argTime.getSeconds() / 3600);
 
-    // Excepción única: sábado 12/12/2026 cierra a las 02:00 AM en lugar de las 11:00 AM
+    // Excepción única: sábado 12/12/2026 cierra a las 03:20 AM en lugar de las 11:00 AM
     const isFriDec11 = (year === 2026 && month === 11 && date === 11);
     const isSatDec12 = (year === 2026 && month === 11 && date === 12);
-    const satStart = isSatDec12 ? 2.0 : 11.0;
+    const satStart = isSatDec12 ? (3 + 20 / 60) : 11.0;
 
     const rules = [
       { day: 4, start: 14.5, end: 18.0 },
@@ -2037,9 +2037,9 @@ async function main() {
       }
     }
 
-    // Viernes 11/12/2026 desde las 21:00 hasta medianoche: contar hacia las 02:00 AM del sábado 12/12/2026
+    // Viernes 11/12/2026 desde las 21:00 hasta medianoche: contar hacia las 03:20 AM del sábado 12/12/2026
     if (!currentRule && upcomingHoursLeft === null && isFriDec11 && time >= 21.0) {
-      upcomingHoursLeft = (24.0 - time) + 2.0;
+      upcomingHoursLeft = (24.0 - time) + (3 + 20 / 60);
     }
 
     if (currentRule) {
